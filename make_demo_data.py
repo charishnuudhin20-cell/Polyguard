@@ -12,6 +12,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+DEMO_VERSION = "v2-honest-winner"   # bump when the demo data changes; the app rebuilds automatically
 rng = np.random.default_rng(21)
 T = pd.Timestamp
 H = pd.Timedelta(hours=1)
@@ -189,6 +190,31 @@ for k in range(3):
     ts = T("2025-12-04 10:00", tz="UTC") + pd.Timedelta(hours=int(rng.integers(0, 240)))
     add(RETAIL[k * 7], mid, "Yes", "BUY", price_at(path, ts), rng.uniform(2_600, 3_400), ts)
 
+# --- An honest winner who still gets held (false positive) ---------------------
+# An experienced trader buys the "by June 23" strike market at 20:05 UTC, after public
+# reports of bomber movements had already started moving the price. On paper it
+# looks like an insider bet (high-risk market, longshot price, price spiking,
+# placed hours before the strike), so PolyGuard holds the payout. The ID check and
+# the wallet's long, varied history clear them, and the payout is released.
+# Uses its own random generator so every other trade above stays exactly the same.
+rng2 = np.random.default_rng(2026)
+HONEST = "0x" + "".join(rng2.choice(list("0123456789abcdef"), 40))
+by_title = {m["title"]: m["market_id"] for m in markets}
+history = [  # (market title, side bought, price, usd, time): ordinary, non-longshot bets
+    ("Naval blockade announced by May 12?", "No", 0.84, 3_800, "2025-05-10 15:20"),
+    ("Will Candidate A win the 2025 Northland governor race?", "Yes", 0.41, 6_500, "2025-05-27 18:05"),
+    ("Fed rate cut at the June 2025 FOMC meeting?", "No", 0.88, 9_200, "2025-06-02 13:40"),
+    ("Will the President say 'tariff' during the June 13 press briefing?", "Yes", 0.58, 2_400, "2025-06-12 16:10"),
+    ("US military strike on Iran by June 19?", "No", 0.86, 4_100, "2025-06-18 11:25"),
+]
+for title, side, px, usd, ts in history:
+    add(HONEST, by_title[title], side, "BUY", px, usd, T(ts, tz="UTC"))
+iran21 = by_title["US military strike on Iran by June 23?"]
+bet_time = T("2025-06-21 20:05", tz="UTC")
+near = [t["price"] for t in trades if t["market_id"] == iran21 and t["outcome"] == "Yes"
+        and abs((t["timestamp"] - bet_time) / H) <= 0.5]
+add(HONEST, iran21, "Yes", "BUY", float(np.median(near)), 20_000, bet_time)
+
 # Write into a private temporary folder first, then swap it in at the end, so a
 # visitor who opens the app mid-build never sees half-written files.
 import os, shutil
@@ -210,11 +236,18 @@ for w, job in zip(INSIDERS, ["Defense contractor employee", "Government official
     ident[w] = {"doc": "Passport", "selfie": int(rng.integers(93, 99)), "liveness": "Passed",
                 "screen": f"Occupation: {job}" if job != "No watchlist match" else job,
                 "conflict": "Possible access to non-public military plans" if job != "No watchlist match" else ""}
+ident[HONEST] = {"doc": "Driver's licence", "selfie": 97, "liveness": "Passed",
+                 "screen": "No watchlist match", "conflict": "",
+                 "context": "Bet placed about an hour after public news reports of U.S. bomber "
+                            "movements. The wallet has 6 weeks of ordinary bets on 4 other events, "
+                            "and has no record of winning longshots. Looks like public-news trading, "
+                            "not inside knowledge: release the payout."}
 import json
 (out / "demo_identities.json").write_text(json.dumps(ident, indent=1))
-(out / "COMPLETE").write_text("ok")
+(out / "COMPLETE").write_text(DEMO_VERSION)
 shutil.rmtree(final, ignore_errors=True)
 os.replace(out, final)
 out = final
 print(f"Wrote {len(tr):,} trades across {len(mk)} markets to {out}/")
-print("Planted insider wallets:", ", ".join(w[:8] for w in INSIDERS), "| soldier case:", SOLDIER[:8])
+print("Planted insider wallets:", ", ".join(w[:8] for w in INSIDERS), "| soldier case:", SOLDIER[:8],
+      "| honest winner (held, should be released):", HONEST[:8])

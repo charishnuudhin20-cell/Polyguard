@@ -76,10 +76,14 @@ def slug_from(text: str) -> str:
 
 
 # ------------------------------------------------------------------ data
+DEMO_VERSION = "v2-honest-winner"   # must match make_demo_data.py
+
+
 @st.cache_resource(show_spinner="Building the demo dataset (first launch only)…")
 def build_demo():
     """Runs once per server, even if several people open the app at the same moment."""
-    if not (DATA / "demo" / "COMPLETE").exists():
+    flag = DATA / "demo" / "COMPLETE"
+    if not flag.exists() or flag.read_text().strip() != DEMO_VERSION:
         subprocess.run([sys.executable, str(Path(__file__).parent / "make_demo_data.py")], check=True)
     return True
 
@@ -97,7 +101,8 @@ with st.sidebar:
     name = st.selectbox("Dataset", datasets, index=datasets.index(default))
     if name.startswith("demo"):
         st.warning("Synthetic demo data: an Iran-style case (ACDC report) and a simulated case "
-                   "modelled on the April 2026 charges against a U.S. service member. Wallets, "
+                   "modelled on the April 2026 charges against a U.S. service member, plus one "
+                   "honest trader who gets held and should be released. Wallets, "
                    "amounts and identity checks are invented.")
 
     host = st.context.headers.get("host", "") if hasattr(st, "context") else ""
@@ -318,6 +323,8 @@ with tab_holds:
                                     f'{"⚠" if warn else "✔"} {idn["screen"]}</span>', unsafe_allow_html=True)
                         if idn.get("conflict"):
                             st.error(f"Conflict of interest: {idn['conflict']}.")
+                        if idn.get("context"):
+                            st.success(f"Reviewer note: {idn['context']}")
                     if stt == "Verified":
                         b1, b2, _ = st.columns([1, 1, 2])
                         b1.button("Release payout", key=f"rel_{name}_{cid}",
