@@ -74,9 +74,11 @@ datasets = list_datasets()
 
 with st.sidebar:
     st.header("🛡️ PolyGuard")
-    name = st.selectbox("Dataset", datasets,
-                        index=datasets.index(st.session_state.get("just_loaded"))
-                        if st.session_state.get("just_loaded") in datasets else 0)
+    # Always open on the demo, unless this visitor just loaded their own data
+    default = st.session_state.get("just_loaded")
+    if default not in datasets:
+        default = "demo" if "demo" in datasets else datasets[0]
+    name = st.selectbox("Dataset", datasets, index=datasets.index(default))
     if name.startswith("demo"):
         st.warning("Synthetic demo data: an Iran-style case (ACDC report) and a simulated case "
                    "modelled on the April 2026 charges against a U.S. service member. Wallets, "
