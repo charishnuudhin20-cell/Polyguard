@@ -189,7 +189,12 @@ for k in range(3):
     ts = T("2025-12-04 10:00", tz="UTC") + pd.Timedelta(hours=int(rng.integers(0, 240)))
     add(RETAIL[k * 7], mid, "Yes", "BUY", price_at(path, ts), rng.uniform(2_600, 3_400), ts)
 
-out = Path(__file__).parent / "data" / "demo"
+# Write into a private temporary folder first, then swap it in at the end, so a
+# visitor who opens the app mid-build never sees half-written files.
+import os, shutil
+final = Path(__file__).parent / "data" / "demo"
+out = final.parent / f".demo_build_{os.getpid()}"
+shutil.rmtree(out, ignore_errors=True)
 out.mkdir(parents=True, exist_ok=True)
 tr = pd.DataFrame(trades).sort_values("timestamp")
 mk = pd.DataFrame(markets)
@@ -207,5 +212,9 @@ for w, job in zip(INSIDERS, ["Defense contractor employee", "Government official
                 "conflict": "Possible access to non-public military plans" if job != "No watchlist match" else ""}
 import json
 (out / "demo_identities.json").write_text(json.dumps(ident, indent=1))
+(out / "COMPLETE").write_text("ok")
+shutil.rmtree(final, ignore_errors=True)
+os.replace(out, final)
+out = final
 print(f"Wrote {len(tr):,} trades across {len(mk)} markets to {out}/")
 print("Planted insider wallets:", ", ".join(w[:8] for w in INSIDERS), "| soldier case:", SOLDIER[:8])
